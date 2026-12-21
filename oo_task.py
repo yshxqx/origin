@@ -424,10 +424,11 @@ def main():
     ap.add_argument('--likes', type=int, default=10, help='最多点赞几个（默认 10）')
     ap.add_argument('--online-minutes', type=int, default=0, help='在线心跳最多持续多少分钟（0=不跑在线）')
     ap.add_argument('--proxy', default='')
+    ap.add_argument('--login', action='store_true', help='强制账密登录（忽略 OO_COOKIE）')
     args = ap.parse_args()
     only = set(x.strip() for x in args.only.split(',') if x.strip())
 
-    cookie = os.environ.get('OO_COOKIE', '').strip()
+    cookie = '' if args.login else os.environ.get('OO_COOKIE', '').strip()
     if cookie and 'PHPSESSID=' not in cookie:
         cookie = 'PHPSESSID=' + cookie
     oo_user = os.environ.get('OO_USER', '').strip()
