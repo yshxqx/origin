@@ -31,11 +31,10 @@ jobs:
         with:
           python-version: '3.12'
       - name: install deps
-        env:
-          OO_PASS: ${{ secrets.OO_PASS }}
         run: |
           pip install -q requests
-          if [ -n "$OO_PASS" ]; then pip install -q ddddocr || echo 'ddddocr install failed'; fi
+          pip install -q ddddocr || echo 'ddddocr install failed'
+          python3 -c "import ddddocr; print('ddddocr ok')" || true
       - name: keepalive
         run: python3 keepalive.py
       - name: run
