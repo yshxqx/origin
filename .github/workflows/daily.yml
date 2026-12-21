@@ -1,0 +1,43 @@
+name: openorigin-daily
+
+on:
+  schedule:
+    - cron: '0 16 * * *'   # UTC 16:00 = 北京时间 00:00
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'run 或 dry-run（只读）'
+        type: choice
+        options: [run, dry-run]
+        default: run
+      only:
+        description: '只跑部分任务，如 checkin / read,like / online（留空=全部）'
+        default: ''
+
+concurrency:
+  group: openorigin-daily
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 70
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: install deps
+        run: pip install -q requests
+      - name: run
+        env:
+          OO_COOKIE: ${{ secrets.OO_COOKIE }}
+          OO_PROXIES: ${{ secrets.OO_PROXIES }}
+          MODE: ${{ github.event.inputs.mode }}
+          ONLY: ${{ github.event.inputs.only }}
+        run: |
+          ARGS="--online-minutes 55"
+          if [ "$MODE" = "dry-run" ]; then ARGS="$ARGS --dry-run"; fi
+          if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          echo "args: $ARGS"
+          python3 oo_task.py $ARGS
