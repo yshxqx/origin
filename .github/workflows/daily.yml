@@ -18,7 +18,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: openorigin-daily
+  group: openorigin-daily-${{ github.event.inputs.mode || 'run' }}
   cancel-in-progress: false
 
 jobs:
@@ -49,5 +49,6 @@ jobs:
           ARGS="--online-minutes 70"
           if [ "$MODE" = "dry-run" ]; then ARGS="$ARGS --dry-run"; fi
           if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
+          if [ "$ONLY" = "login" ]; then ARGS="--login --dry-run"; fi
           echo "args: $ARGS"
           python3 oo_task.py $ARGS
