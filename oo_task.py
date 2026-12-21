@@ -240,6 +240,79 @@ def choose_client(cookie, proxies_env):
 
 
 # ---------------------------------------------------------------- 解析
+_OCR = None
+
+
+def ocr_captcha(png):
+    """用 ddddocr 识别 4 位图形验证码；失败返回 ''"""
+    global _OCR
+    try:
+        if _OCR is None:
+            import ddddocr
+            _OCR = ddddocr.DdddOcr(show_ad=False)
+        txt = _OCR.classification(png)
+    except Exception:
+        return ''
+    txt = re.sub(r'[^0-9A-Za-z]', '', txt or '').upper()
+    return txt[:4]
+
+
+def do_login(identifier, password, proxies_env=''):
+    """账密登录：GET /login → GET /captcha (OCR) → POST /actions/login。返回 (cookie, msg)"""
+    proxies = [normalize_proxy(x) for x in (proxies_env or '').splitlines()]
+    proxies = [p for p in proxies if p]
+    s = requests.Session()
+    if proxies:
+        s.proxies = {'http': proxies[0], 'https': proxies[0]}
+    else:
+        s.trust_env = False
+    base_h = {'user-agent': UA, 'accept-language': 'zh-CN,zh-Hans;q=0.9', 'accept-encoding': 'gzip, deflate'}
+    r = s.get(BASE + '/login', headers=dict(base_h, accept='text/html,application/xhtml+xml'), timeout=30)
+    if is_challenge(r):
+        raise Challenged('login page challenge')
+    html = r.text
+    m = re.search(r'name="csrf-token" content="([^"]+)"', html)
+    if not m:
+        return None, 'no csrf on /login'
+    csrf = m.group(1)
+    m = re.search(r'name="captcha_id" value="([0-9a-f]+)"', html)
+    cid = m.group(1) if m else '%032x' % random.getrandbits(128)
+    last_err = ''
+    for attempt in range(1, 7):
+        if attempt > 1:
+            cid = '%032x' % random.getrandbits(128)
+        rc = s.get(BASE + '/captcha?challenge=' + cid,
+                   headers=dict(base_h, accept='image/avif,image/webp,image/apng,image/*,*/*;q=0.8',
+                                referer=BASE + '/login', **{'sec-fetch-site': 'same-origin',
+                                'sec-fetch-mode': 'no-cors', 'sec-fetch-dest': 'image'}), timeout=30)
+        if rc.status_code != 200 or is_challenge(rc):
+            last_err = 'captcha http %s' % rc.status_code
+            continue
+        code = ocr_captcha(rc.content)
+        if len(code) != 4:
+            last_err = 'ocr 识别失败 (%r)' % code
+            continue
+        data = {'captcha_id': cid, '_csrf': csrf, 'login_method': 'auto', 'return_to': '',
+                'identifier': identifier, 'password': password, 'verify': code}
+        rp = s.post(BASE + '/actions/login', data=data,
+                    headers=dict(base_h, accept='application/json', referer=BASE + '/login', origin=BASE,
+                                 **{'sec-fetch-site': 'same-origin', 'sec-fetch-mode': 'cors',
+                                    'sec-fetch-dest': 'empty', 'cache-control': 'no-cache',
+                                    'x-csrf-token': csrf, 'x-requested-with': 'XMLHttpRequest'}), timeout=30)
+        try:
+            j = rp.json()
+        except Exception:
+            j = {}
+        if j.get('ok') is True:
+            sid = s.cookies.get('PHPSESSID')
+            return ('PHPSESSID=' + sid if sid else None), 'ok'
+        last_err = '%s %s' % (rp.status_code, (j.get('error') or rp.text[:120]))
+        if rp.status_code == 429:
+            break
+        time.sleep(1.5)
+    return None, last_err
+
+
 def parse_home(html):
     out = {}
     m = re.search(r'name="csrf-token" content="([^"]+)"', html)
@@ -355,21 +428,35 @@ def main():
     only = set(x.strip() for x in args.only.split(',') if x.strip())
 
     cookie = os.environ.get('OO_COOKIE', '').strip()
-    if not cookie:
-        log('✗ 缺少 OO_COOKIE（应形如 PHPSESSID=xxxx）')
-        return 2
-    if 'PHPSESSID=' not in cookie:
+    if cookie and 'PHPSESSID=' not in cookie:
         cookie = 'PHPSESSID=' + cookie
+    oo_user = os.environ.get('OO_USER', '').strip()
+    oo_pass = os.environ.get('OO_PASS', '').strip()
     proxies_env = os.environ.get('OO_PROXIES', '') + '\n' + (args.proxy or '')
 
-    try:
-        cli = choose_client(cookie, proxies_env)
-    except RuntimeError as e:
-        log('✗ 会话无效或已过期: %s（请更新 OO_COOKIE）' % e)
-        return 2
+    cli = None
+    if cookie:
+        try:
+            cli = choose_client(cookie, proxies_env)
+        except RuntimeError as e:
+            log('OO_COOKIE 无效或已过期: %s' % e)
+            cli = None
+    if cli is None and oo_user and oo_pass:
+        # 账密登录（4 位图形验证码用 ddddocr OCR，失败自动换码重试）
+        log('尝试账密登录…')
+        try:
+            new_cookie, msg = do_login(oo_user, oo_pass, proxies_env)
+        except Exception as e:
+            new_cookie, msg = None, str(e)
+        if new_cookie:
+            log('✓ 账密登录成功（验证码已通过）')
+            cookie = new_cookie
+            cli = choose_client(cookie, proxies_env)
+        else:
+            log('✗ 账密登录失败: %s' % msg)
     if cli is None:
-        log('✗ 没有可用出口（直连被挑战、代理也不可用）')
-        return 3
+        log('✗ 没有可用会话（请检查 OO_COOKIE 或设置 OO_USER / OO_PASS）')
+        return 2
 
     r = cli.get('/')
     html = r.text
