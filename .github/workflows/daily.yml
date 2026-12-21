@@ -21,7 +21,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 70
+    timeout-minutes: 85
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -36,7 +36,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode }}
           ONLY: ${{ github.event.inputs.only }}
         run: |
-          ARGS="--online-minutes 55"
+          ARGS="--online-minutes 70"
           if [ "$MODE" = "dry-run" ]; then ARGS="$ARGS --dry-run"; fi
           if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
           echo "args: $ARGS"
