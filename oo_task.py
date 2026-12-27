@@ -8,9 +8,7 @@ openorigin.link (O站) 每日任务 —— GitHub Actions 版
 
 用法:
   python3 oo_task.py --dry-run
-  python3 oo_task.py --online-minutes 85
   python3 oo_task.py --only checkin,read,like,share
-  python3 oo_task.py --only online --online-minutes 85
 """
 import argparse, json, os, random, re, sys, threading, time
 import concurrent.futures as cf
@@ -419,10 +417,9 @@ def get_tasks(cli):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--dry-run', action='store_true')
-    ap.add_argument('--only', default='checkin,read,like,share,online')
+    ap.add_argument('--only', default='checkin,read,like,share')
     ap.add_argument('--posts', type=int, default=10, help='最多成功阅读几篇（默认 10）')
     ap.add_argument('--likes', type=int, default=10, help='最多点赞几个（默认 10）')
-    ap.add_argument('--online-minutes', type=int, default=0, help='在线心跳最多持续多少分钟（0=不跑在线）')
     ap.add_argument('--proxy', default='')
     ap.add_argument('--login', action='store_true', help='强制账密登录（忽略 OO_COOKIE）')
     args = ap.parse_args()
@@ -588,30 +585,6 @@ def main():
             # 人性化节拍：每个帖子处理完都随机休息 20~50 秒（点赞之间不再出现“每秒 1 赞”）
             if not (read_done and like_done and share_done):
                 time.sleep(random.uniform(20, 50))
-
-    # ---- 在线（跑满）
-    if 'online' in only and args.online_minutes > 0:
-        end = time.time() + args.online_minutes * 60
-        tid = home['topics'][0] if home['topics'] else '0'
-        stream = '%032x' % random.getrandbits(128)
-        seq = 0
-        while True:
-            seq += 1
-            last = poll_state(cli, stream, seq, tid=tid,
-                              reset='1' if seq == 1 else '0', read_reset='1' if seq == 1 else '0',
-                              hb_id=tid if tid != '0' else None, seconds=30, skip_unread=True)
-            t = (last or {}).get('tasks') or {}
-            if t:
-                on = t.get('online', {})
-                log('  online %s/%s earned=%s/%s  ob=%s' % (
-                    on.get('count'), on.get('goal'), on.get('earned'), on.get('limit'), (last or {}).get('ob_balance')))
-                if on.get('count', 0) >= on.get('goal', 3600) or on.get('earned', 0) >= on.get('limit', 4):
-                    log('✓ 在线时长已跑满')
-                    break
-            if time.time() >= end:
-                log('在线心跳到达时间上限（%s 分钟）' % args.online_minutes)
-                break
-            time.sleep(25)
 
     tasks1 = get_tasks(cli)
     log('最终任务:')
