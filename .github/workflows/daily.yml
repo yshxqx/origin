@@ -24,7 +24,7 @@ concurrency:
 jobs:
   run:
     runs-on: ubuntu-latest
-    timeout-minutes: 85
+    timeout-minutes: 110
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -37,6 +37,8 @@ jobs:
           python3 -c "import ddddocr; print('ddddocr ok')" || true
       - name: keepalive
         run: python3 keepalive.py
+      - name: random start delay (1-15 min)
+        run: sleep $(( (RANDOM % 900) + 60 ))
       - name: run
         env:
           OO_COOKIE: ${{ secrets.OO_COOKIE }}
@@ -46,7 +48,7 @@ jobs:
           MODE: ${{ github.event.inputs.mode }}
           ONLY: ${{ github.event.inputs.only }}
         run: |
-          ARGS="--online-minutes 70"
+          ARGS="--online-minutes 68"
           if [ "$MODE" = "dry-run" ]; then ARGS="$ARGS --dry-run"; fi
           if [ -n "$ONLY" ]; then ARGS="$ARGS --only $ONLY"; fi
           if [ "$ONLY" = "login" ]; then ARGS="--login --dry-run"; fi
