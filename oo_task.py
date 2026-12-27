@@ -585,6 +585,10 @@ def main():
                 else:
                     log('    xp_share 失败:', st2, text[:200])
 
+            # 人性化节拍：每个帖子处理完都随机休息 20~50 秒（点赞之间不再出现“每秒 1 赞”）
+            if not (read_done and like_done and share_done):
+                time.sleep(random.uniform(20, 50))
+
     # ---- 在线（跑满）
     if 'online' in only and args.online_minutes > 0:
         end = time.time() + args.online_minutes * 60
